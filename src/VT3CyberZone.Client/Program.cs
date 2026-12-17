@@ -40,6 +40,13 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
 
+        // Bước 1: Tự động dò Server trong cùng Wi-Fi; nếu chưa có thì tự khởi tạo Server ngay trên máy khách này
+        // Chạy trước khi khóa bàn phím & màn hình để người dùng dễ cấu hình MySQL (nếu là lần đầu)
+        using (var startupForm = new ClientStartupForm())
+        {
+            startupForm.ShowDialog();
+        }
+
         AppDomain.CurrentDomain.ProcessExit += (_, _) => ReleaseGuards(authorized: false);
         Application.ApplicationExit += (_, _) => ReleaseGuards(authorized: false);
 

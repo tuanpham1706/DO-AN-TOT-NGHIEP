@@ -30,6 +30,7 @@ internal sealed class LockScreenForm : Form
     private bool _allowClose;
     private bool _adminDialogOpen;
     private bool _isEnsuringServer;
+    private Task? _serverInitTask;
     private readonly CancellationTokenSource _lanCts = new();
 
     public ClientSessionState? LoggedInSession { get; private set; }
@@ -248,7 +249,7 @@ internal sealed class LockScreenForm : Form
         _pingTimer.Start();
         Activate();
         _txtUsername.Focus();
-        await EnsureLanServerAsync(allowAutoHost: true);
+        await (_serverInitTask = EnsureLanServerAsync(allowAutoHost: true));
         await RegisterMachineQuietlyAsync();
     }
 
@@ -361,6 +362,7 @@ internal sealed class LockScreenForm : Form
             if (result.Connected)
             {
                 ClientApiService.Instance.SetServerAddress(result.ServerUrl, persistToFile: true);
+                AntiCheatGuard.UpdateActiveSessionInGuardState();
             }
 
             UpdateServerStatusBanner(result.StatusMessage, result.Connected);
@@ -480,6 +482,7 @@ internal sealed class LockScreenForm : Form
                     var targetUrl = discovered.IsLocalMachine ? "http://127.0.0.1:5121" : discovered.ServerUrl;
                     LanServerManager.MarkConnected(discovered.HostName, discovered.ServerUrl, discovered.IsLocalMachine);
                     ClientApiService.Instance.SetServerAddress(targetUrl, persistToFile: true);
+                    AntiCheatGuard.UpdateActiveSessionInGuardState();
                     var retryInfo = await ClientApiService.Instance.RegisterMachineAsync();
                     if (retryInfo is not null && !IsDisposed)
                     {
@@ -521,7 +524,35 @@ internal sealed class LockScreenForm : Form
 
         try
         {
-            var session = await ClientApiService.Instance.LoginMemberAsync(username, password);
+            if (_serverInitTask is not null && !_serverInitTask.IsCompleted)
+            {
+                await _serverInitTask;
+            }
+
+            ClientSessionState session;
+            try
+            {
+                session = await ClientApiService.Instance.LoginMemberAsync(username, password);
+            }
+            catch (HttpRequestException)
+            {
+                // Tự động dò lại Wi-Fi hoặc tự khởi tạo Server cục bộ rồi thử đăng nhập lại
+                var reconnect = await Task.Run(() => LanServerManager.EnsureServerConnectedAsync(
+                    configuredUrl: ClientApiService.Instance.ServerUrl,
+                    allowAutoHost: true,
+                    promptForMySqlConfig: PromptMySqlForHostOnUiThread,
+                    onStatus: UpdateServerStatusBanner,
+                    cancellationToken: _lanCts.Token));
+
+                if (!reconnect.Connected)
+                    throw;
+
+                ClientApiService.Instance.SetServerAddress(reconnect.ServerUrl, persistToFile: true);
+                AntiCheatGuard.UpdateActiveSessionInGuardState();
+                UpdateServerStatusBanner(reconnect.StatusMessage, connected: true);
+                session = await ClientApiService.Instance.LoginMemberAsync(username, password);
+            }
+
             LoggedInSession = session;
             _allowClose = true;
             DialogResult = DialogResult.OK;

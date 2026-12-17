@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <None Update="ServerAddress.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Assets\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

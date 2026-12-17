@@ -1,4 +1,5 @@
 using VT3CyberZone.Client.Api;
+using VT3CyberZone.Client.Security;
 using VT3CyberZone.Shared.Lan;
 
 namespace VT3CyberZone.Client.Forms;
@@ -19,7 +20,7 @@ internal sealed class AdminExitDialog : Form
     public AdminExitDialog()
     {
         Text = "Kỹ thuật viên / Quản trị máy trạm";
-        ClientSize = new Size(410, 340);
+        ClientSize = new Size(410, 392);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = false;
@@ -58,6 +59,7 @@ internal sealed class AdminExitDialog : Form
                     var url = found.IsLocalMachine ? "http://127.0.0.1:5121" : found.ServerUrl;
                     _txtServerUrl.Text = url;
                     ClientApiService.Instance.SetServerAddress(url, persistToFile: true);
+                    AntiCheatGuard.UpdateActiveSessionInGuardState();
                     _lblError.ForeColor = Color.FromArgb(120, 235, 165);
                     _lblError.Text = $"Đã tìm thấy Server: {found.ServerUrl} ({found.HostName})";
                 }
@@ -109,7 +111,56 @@ internal sealed class AdminExitDialog : Form
         _btnExitApp.FlatAppearance.BorderSize = 0;
         _btnExitApp.Click += BtnExitApp_Click;
 
-        Controls.AddRange([btnClose, _btnSaveConfig, _btnExitApp]);
+        var btnHostLocal = new Button
+        {
+            Text = "🚀 Tự khởi tạo Server trên máy này (Cấu hình MySQL)",
+            Bounds = new Rectangle(20, 338, 370, 36),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(20, 128, 86),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        btnHostLocal.FlatAppearance.BorderSize = 0;
+        btnHostLocal.Click += async (_, _) =>
+        {
+            var cfg = HostSetupDialog.ShowPrompt(this, LanServerManager.LoadStoredConfig(), null);
+            if (cfg is null) return;
+
+            btnHostLocal.Enabled = false;
+            _lblError.ForeColor = Color.FromArgb(145, 200, 255);
+            _lblError.Text = "🚀 Đang khởi tạo Server trên máy này...";
+            try
+            {
+                LanServerManager.SaveStoredConfig(cfg);
+                LanServerManager.StopManagedServer();
+                var res = await Task.Run(() => LanServerManager.EnsureServerConnectedAsync(
+                    configuredUrl: "http://127.0.0.1:5121",
+                    allowAutoHost: true,
+                    promptForMySqlConfig: null,
+                    onStatus: null));
+
+                if (res.Connected)
+                {
+                    _txtServerUrl.Text = res.ServerUrl;
+                    ClientApiService.Instance.SetServerAddress(res.ServerUrl, persistToFile: true);
+                    AntiCheatGuard.UpdateActiveSessionInGuardState();
+                    _lblError.ForeColor = Color.FromArgb(120, 235, 165);
+                    _lblError.Text = res.StatusMessage;
+                }
+                else
+                {
+                    _lblError.ForeColor = Color.FromArgb(255, 130, 135);
+                    _lblError.Text = res.StatusMessage;
+                }
+            }
+            finally
+            {
+                btnHostLocal.Enabled = true;
+            }
+        };
+
+        Controls.AddRange([btnClose, _btnSaveConfig, _btnExitApp, btnHostLocal]);
         CancelButton = btnClose;
     }
 

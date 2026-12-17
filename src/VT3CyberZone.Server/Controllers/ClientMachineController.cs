@@ -14,6 +14,7 @@ using VT3CyberZone.Server.DTOs;
 using VT3CyberZone.Server.Models;
 using VT3CyberZone.Server.Security;
 using VT3CyberZone.Server.Services;
+using VT3CyberZone.Shared.Lan;
 
 namespace VT3CyberZone.Server.Controllers;
 
@@ -750,6 +751,44 @@ public class ClientMachineController(
                 start "" "%~dp0VT3CyberZone.Client.exe"
                 """;
             WriteTextEntry(archive, rootFolder + "Chay-May-Khach.bat", launcherBat);
+
+            // Đóng gói kèm thư mục Server/ để bất kỳ máy khách nào mở đầu tiên trong Wi-Fi cũng có thể tự khởi tạo Server
+            var serverBuildDir = ResolveServerBuildDirectory();
+            if (serverBuildDir is not null && Directory.Exists(serverBuildDir))
+            {
+                foreach (var filePath in Directory.EnumerateFiles(serverBuildDir, "*", SearchOption.AllDirectories))
+                {
+                    var relativePath = Path.GetRelativePath(serverBuildDir, filePath).Replace('\\', '/');
+                    if (relativePath.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)
+                        || relativePath.EndsWith("appsettings.Production.json", StringComparison.OrdinalIgnoreCase)
+                        || relativePath.EndsWith("appsettings.Local.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    archive.CreateEntryFromFile(filePath, rootFolder + "Server/" + relativePath, CompressionLevel.Fastest);
+                }
+
+                var serverWwwroot = Path.Combine(environment.ContentRootPath, "wwwroot");
+                if (Directory.Exists(serverWwwroot))
+                {
+                    foreach (var filePath in Directory.EnumerateFiles(serverWwwroot, "*", SearchOption.AllDirectories))
+                    {
+                        var relativePath = Path.GetRelativePath(serverWwwroot, filePath).Replace('\\', '/');
+                        var entryPath = rootFolder + "Server/wwwroot/" + relativePath;
+                        if (archive.GetEntry(entryPath) is null)
+                        {
+                            archive.CreateEntryFromFile(filePath, entryPath, CompressionLevel.Fastest);
+                        }
+                    }
+                }
+            }
+
+            var firewallScript = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", "..", "Mo-Cong-WiFi-LAN.bat"));
+            if (System.IO.File.Exists(firewallScript))
+            {
+                archive.CreateEntryFromFile(firewallScript, rootFolder + "Mo-Cong-WiFi-LAN.bat", CompressionLevel.Fastest);
+            }
         }
 
         memoryStream.Position = 0;
@@ -950,6 +989,21 @@ public class ClientMachineController(
             Directory.Exists(dir) && System.IO.File.Exists(Path.Combine(dir, "VT3CyberZone.Client.exe")));
     }
 
+    private string? ResolveServerBuildDirectory()
+    {
+        var candidates = new[]
+        {
+            Path.GetFullPath(Path.Combine(environment.ContentRootPath, "bin", "Release", "net10.0", "publish")),
+            Path.GetFullPath(Path.Combine(environment.ContentRootPath, "bin", "Debug", "net10.0")),
+            AppContext.BaseDirectory
+        };
+
+        return candidates.FirstOrDefault(dir =>
+            Directory.Exists(dir)
+            && (System.IO.File.Exists(Path.Combine(dir, "VT3CyberZone.Server.exe"))
+                || System.IO.File.Exists(Path.Combine(dir, "VT3CyberZone.Server.dll"))));
+    }
+
     private string ResolveDownloadServerUrl(string? requestedUrl)
     {
         if (!string.IsNullOrWhiteSpace(requestedUrl)
@@ -975,38 +1029,8 @@ public class ClientMachineController(
 
     private static string? DetectLanIpv4()
     {
-        try
-        {
-            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != OperationalStatus.Up
-                    || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                {
-                    continue;
-                }
-
-                foreach (var addr in ni.GetIPProperties().UnicastAddresses)
-                {
-                    if (addr.Address.AddressFamily != AddressFamily.InterNetwork
-                        || IPAddress.IsLoopback(addr.Address))
-                    {
-                        continue;
-                    }
-
-                    var ip = addr.Address.ToString();
-                    if (ip.StartsWith("192.168.") || ip.StartsWith("10.") || ip.StartsWith("172."))
-                    {
-                        return ip;
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // Ignore network enumeration errors
-        }
-
-        return null;
+        var preferred = LanNetworkHelper.GetActiveIpv4Interfaces().FirstOrDefault();
+        return preferred?.Address.ToString();
     }
 
     private static void WriteTextEntry(ZipArchive archive, string entryPath, string content)
