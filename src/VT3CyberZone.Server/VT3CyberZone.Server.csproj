@@ -19,4 +19,8 @@
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\VT3CyberZone.Shared\LanDiscoveryProtocol.cs" Link="Services\LanDiscoveryProtocol.cs" />
+  </ItemGroup>
+
 </Project>

@@ -46,6 +46,9 @@ try {
     } else {
         $localDotnet = Join-Path $PSScriptRoot '..\.dotnet\dotnet.exe'
         if (-not (Test-Path $localDotnet)) {
+            $localDotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
+        }
+        if (-not (Test-Path $localDotnet)) {
             throw 'Khong tim thay .NET SDK. Hay cai .NET 10 SDK roi chay lai.'
         }
 

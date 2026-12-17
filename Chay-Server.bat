@@ -14,6 +14,8 @@ if %errorlevel% neq 0 (
         set "DOTNET_CMD=%~dp0..\.dotnet\dotnet.exe"
     ) else if exist "%~dp0.dotnet\dotnet.exe" (
         set "DOTNET_CMD=%~dp0.dotnet\dotnet.exe"
+    ) else if exist "%USERPROFILE%\.dotnet\dotnet.exe" (
+        set "DOTNET_CMD=%USERPROFILE%\.dotnet\dotnet.exe"
     ) else (
         echo [LOI] May chua cai dat .NET 10 SDK!
         echo Vui long tai va cai dat .NET 10 tai:
@@ -30,5 +32,5 @@ echo Dang khoi dong Server tai http://0.0.0.0:5121 ...
 echo (Luu y: Can dam bao MySQL 8 dang chay tren may)
 echo.
 cd "%~dp0src\VT3CyberZone.Server"
-%DOTNET_CMD% run --launch-profile http
+"%DOTNET_CMD%" run --launch-profile http
 pause

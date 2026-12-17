@@ -14,6 +14,8 @@ if %errorlevel% neq 0 (
         set "DOTNET_CMD=%~dp0..\.dotnet\dotnet.exe"
     ) else if exist "%~dp0.dotnet\dotnet.exe" (
         set "DOTNET_CMD=%~dp0.dotnet\dotnet.exe"
+    ) else if exist "%USERPROFILE%\.dotnet\dotnet.exe" (
+        set "DOTNET_CMD=%USERPROFILE%\.dotnet\dotnet.exe"
     ) else (
         echo [LOI] May chua cai dat .NET 10 Desktop!
         echo Vui long tai va cai dat .NET 10 tai:
@@ -28,4 +30,5 @@ if %errorlevel% neq 0 (
 
 echo Dang mo ung dung Desktop...
 cd "%~dp0src\VT3CyberZone.Desktop"
-%DOTNET_CMD% run
+"%DOTNET_CMD%" run
+pause

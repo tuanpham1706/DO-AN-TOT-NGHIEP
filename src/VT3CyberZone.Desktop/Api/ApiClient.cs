@@ -8,35 +8,74 @@ namespace VT3CyberZone.Desktop.Api;
 internal sealed class ApiClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private readonly HttpClient _httpClient;
+    private readonly object _clientLock = new();
+    private HttpClient _httpClient;
     private string? _token;
 
     private ApiClient()
     {
-        var addressFile = Path.Combine(AppContext.BaseDirectory, "ServerAddress.txt");
-        if (!File.Exists(addressFile))
-        {
-            throw new InvalidOperationException(
-                $"Không tìm thấy file địa chỉ server: {addressFile}");
-        }
-
-        var address = File.ReadAllText(addressFile).Trim();
-        if (!Uri.TryCreate(address, UriKind.Absolute, out var baseAddress)
-            || (baseAddress.Scheme != Uri.UriSchemeHttp && baseAddress.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new InvalidOperationException(
-                "Địa chỉ server trong ServerAddress.txt không hợp lệ. Hãy dùng dạng http://192.168.1.40:5121.");
-        }
-
-        _httpClient = new HttpClient
-        {
-            BaseAddress = new Uri(baseAddress.ToString().TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(15)
-        };
+        ServerUrl = LoadInitialServerAddress();
+        _httpClient = CreateHttpClient(ServerUrl);
     }
 
     public static ApiClient Instance { get; } = new();
+    public string ServerUrl { get; private set; }
     public UserDto? CurrentUser { get; private set; }
+
+    public void SetServerAddress(string address, bool persistToFile = true)
+    {
+        if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var baseAddress)
+            || (baseAddress.Scheme != Uri.UriSchemeHttp && baseAddress.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException(
+                "Địa chỉ server không hợp lệ. Hãy dùng dạng http://192.168.1.40:5121.");
+        }
+
+        var normalized = baseAddress.ToString().TrimEnd('/');
+        lock (_clientLock)
+        {
+            if (!string.Equals(ServerUrl, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                ServerUrl = normalized;
+                _httpClient = CreateHttpClient(normalized);
+            }
+        }
+
+        if (persistToFile)
+        {
+            try
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "ServerAddress.txt"), normalized);
+            }
+            catch
+            {
+                // Bỏ qua nếu thư mục chạy chỉ đọc
+            }
+        }
+    }
+
+    private static string LoadInitialServerAddress()
+    {
+        var addressFile = Path.Combine(AppContext.BaseDirectory, "ServerAddress.txt");
+        if (File.Exists(addressFile))
+        {
+            var address = File.ReadAllText(addressFile).Trim();
+            if (Uri.TryCreate(address, UriKind.Absolute, out var baseAddress)
+                && (baseAddress.Scheme == Uri.UriSchemeHttp || baseAddress.Scheme == Uri.UriSchemeHttps))
+            {
+                return baseAddress.ToString().TrimEnd('/');
+            }
+        }
+
+        return "http://127.0.0.1:5121";
+    }
+
+    private static HttpClient CreateHttpClient(string baseUrl) =>
+        new()
+        {
+            BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(15)
+        };
 
     public async Task LoginAsync(string username, string password)
     {
@@ -152,6 +191,79 @@ internal sealed class ApiClient
             $"api/workstations/{workstationId}/restart",
             null);
 
+    public Task<WorkstationNoteResponse> UpdateWorkstationNoteAsync(int workstationId, string? note)
+        => SendAsync<WorkstationNoteResponse>(
+            HttpMethod.Patch,
+            $"api/workstations/{workstationId}/note",
+            new { Note = note });
+
+    public Task<WorkstationCommandResponse> SendWorkstationCommandAsync(int workstationId, string command, string? payload = null)
+        => SendAsync<WorkstationCommandResponse>(
+            HttpMethod.Post,
+            $"api/workstations/{workstationId}/command",
+            new { Command = command, Payload = payload });
+
+    public Task<WorkstationBulkCommandResponse> SendCommandToAllWorkstationsAsync(string command, string? payload = null)
+        => SendAsync<WorkstationBulkCommandResponse>(
+            HttpMethod.Post,
+            "api/workstations/command-all",
+            new { Command = command, Payload = payload });
+
+    public Task<WorkstationStatusResponse> RemoteTempLockWorkstationAsync(int workstationId)
+        => SendAsync<WorkstationStatusResponse>(
+            HttpMethod.Post,
+            $"api/workstations/{workstationId}/lock",
+            null);
+
+    public Task<WorkstationStatusResponse> UnlockWorkstationAsync(int workstationId)
+        => SendAsync<WorkstationStatusResponse>(
+            HttpMethod.Post,
+            $"api/workstations/{workstationId}/unlock",
+            null);
+
+    public Task<List<WorkstationChatMessageDto>> GetWorkstationChatAsync(int workstationId)
+        => SendAsync<List<WorkstationChatMessageDto>>(
+            HttpMethod.Get,
+            $"api/workstations/{workstationId}/chat");
+
+    public Task<WorkstationChatMessageDto> SendWorkstationChatAsync(int workstationId, string message)
+        => SendAsync<WorkstationChatMessageDto>(
+            HttpMethod.Post,
+            $"api/workstations/{workstationId}/chat",
+            new { Message = message });
+
+    public Task<WorkstationScreenshotDto> GetWorkstationScreenshotAsync(int workstationId)
+        => SendAsync<WorkstationScreenshotDto>(
+            HttpMethod.Get,
+            $"api/workstations/{workstationId}/screenshot");
+
+    public Task<TransferSessionResponse> TransferSessionAsync(int sessionId, int targetWorkstationId)
+        => SendAsync<TransferSessionResponse>(
+            HttpMethod.Post,
+            $"api/sessions/{sessionId}/transfer",
+            new { TargetWorkstationId = targetWorkstationId });
+
+    public Task<List<MachineGroupSummaryDto>> GetMachineGroupsAsync()
+        => SendAsync<List<MachineGroupSummaryDto>>(HttpMethod.Get, "api/machine-groups");
+
+    public Task<List<PrepaidCardDto>> GetPrepaidCardsAsync()
+        => SendAsync<List<PrepaidCardDto>>(HttpMethod.Get, "api/prepaid-cards");
+
+    public Task<List<PrepaidCardDto>> CreatePrepaidCardsAsync(decimal amount, int quantity)
+        => SendAsync<List<PrepaidCardDto>>(
+            HttpMethod.Post,
+            "api/prepaid-cards",
+            new { Amount = amount, Quantity = quantity });
+
+    public Task<TopUpResponse> RedeemPrepaidCardAsync(string pinCode, string username)
+        => SendAsync<TopUpResponse>(
+            HttpMethod.Post,
+            "api/prepaid-cards/redeem",
+            new { PinCode = pinCode, Username = username });
+
+    public Task<List<SystemLogEntryDto>> GetSystemLogsAsync()
+        => SendAsync<List<SystemLogEntryDto>>(HttpMethod.Get, "api/system-logs");
+
     public void Logout()
     {
         _token = null;
@@ -180,7 +292,13 @@ internal sealed class ApiClient
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
         }
 
-        using var response = await _httpClient.SendAsync(request);
+        HttpClient client;
+        lock (_clientLock)
+        {
+            client = _httpClient;
+        }
+
+        using var response = await client.SendAsync(request);
         if (!response.IsSuccessStatusCode)
         {
             var message = await ReadErrorMessageAsync(response);
@@ -247,7 +365,9 @@ internal sealed record WorkstationDto(
     decimal HourlyRate,
     string IpAddress,
     string Status,
-    ActiveSessionDto? CurrentSession);
+    ActiveSessionDto? CurrentSession,
+    string? Note = null,
+    bool IsClientOnline = false);
 internal sealed record ActiveSessionDto(
     int SessionId,
     string? MemberName,
@@ -301,3 +421,12 @@ internal sealed record TopUpRequest(decimal Amount, string? Note);
 internal sealed record TopUpResponse(decimal NewBalance, string TransCode, string Message);
 internal sealed record UpdateWorkstationStatusRequest(string Status);
 internal sealed record WorkstationStatusResponse(string Message, string Status);
+internal sealed record WorkstationNoteResponse(string Message, string Note);
+internal sealed record WorkstationCommandResponse(int CommandId, string MachineCode, bool IsClientOnline, string Message);
+internal sealed record WorkstationBulkCommandResponse(int Count, string Message);
+internal sealed record WorkstationChatMessageDto(int Id, string MachineCode, string Sender, bool IsFromStaff, string Text, DateTime SentAt);
+internal sealed record WorkstationScreenshotDto(string MachineCode, string Base64Jpeg, DateTime CapturedAt);
+internal sealed record TransferSessionResponse(int Id, string FromMachine, string ToMachine, string Message);
+internal sealed record MachineGroupSummaryDto(int Id, string GroupName, decimal HourlyRate, int WorkstationCount, string? Specs);
+internal sealed record PrepaidCardDto(int Id, string SerialCode, string PinCode, decimal Amount, string Status, string? UsedByUsername, DateTime CreatedAt, DateTime? UsedAt);
+internal sealed record SystemLogEntryDto(DateTime Timestamp, string Source, string Message, string Level, string Operator);

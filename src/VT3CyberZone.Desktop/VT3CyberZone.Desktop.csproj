@@ -13,4 +13,10 @@
     <None Update="Assets\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\VT3CyberZone.Shared\LanDiscoveryProtocol.cs" Link="Lan\LanDiscoveryProtocol.cs" />
+    <Compile Include="..\VT3CyberZone.Shared\LanServerManager.cs" Link="Lan\LanServerManager.cs" />
+    <Compile Include="..\VT3CyberZone.Shared\HostSetupDialog.cs" Link="Lan\HostSetupDialog.cs" />
+  </ItemGroup>
+
 </Project>

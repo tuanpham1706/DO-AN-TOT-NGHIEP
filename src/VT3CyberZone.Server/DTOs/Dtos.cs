@@ -76,7 +76,9 @@ public record WorkstationDto(
     decimal HourlyRate,
     string? IpAddress,
     string Status,
-    ActiveSessionDto? CurrentSession
+    ActiveSessionDto? CurrentSession,
+    string? Note = null,
+    bool IsClientOnline = false
 );
 
 public record ActiveSessionDto(
@@ -163,3 +165,126 @@ public record TransactionDto(
 );
 
 public record TransactionPage(int Total, List<TransactionDto> Data);
+
+// ─── Client Machine (App Máy Khách) ───────────────────────────────────────────
+public record ClientRegisterMachineRequest(string MachineCode, string? IpAddress);
+
+public record ClientMachineInfoResponse(
+    int WorkstationId,
+    string MachineCode,
+    string GroupName,
+    decimal HourlyRate,
+    string Status,
+    List<RemoteClientCommandDto>? Commands = null
+);
+
+public record ClientLoginRequest(
+    string Username,
+    string Password,
+    string MachineCode,
+    string? IpAddress
+);
+
+public record ClientSessionStateDto(
+    string Token,
+    int SessionId,
+    int WorkstationId,
+    string MachineCode,
+    string GroupName,
+    decimal HourlyRate,
+    int UserId,
+    string Username,
+    string? FullName,
+    decimal InitialBalance,
+    decimal CostSoFar,
+    decimal RemainingBalance,
+    DateTime StartTime,
+    int ElapsedSeconds,
+    int RemainingSeconds
+);
+
+public record ClientHeartbeatRequest(int SessionId, int WorkstationId);
+
+public record ClientHeartbeatResponse(
+    bool Active,
+    string? Reason,
+    string? Message,
+    decimal InitialBalance,
+    decimal CostSoFar,
+    decimal RemainingBalance,
+    int ElapsedSeconds,
+    int RemainingSeconds,
+    decimal HourlyRate,
+    List<RemoteClientCommandDto>? Commands = null
+);
+
+public record ClientLogoutRequest(int SessionId);
+
+public record ClientAdminExitRequest(string Username, string Password, string? MachineCode);
+
+public record RemoteClientCommandDto(int Id, string Command, string? Payload, DateTime CreatedAt);
+
+public record SendWorkstationCommandRequest(string Command, string? Payload);
+
+public record UpdateWorkstationNoteRequest(string? Note);
+
+public record WorkstationChatSendRequest(string Message);
+
+public record WorkstationChatMessageDto(
+    int Id,
+    string MachineCode,
+    string Sender,
+    bool IsFromStaff,
+    string Text,
+    DateTime SentAt
+);
+
+public record ClientScreenshotUploadRequest(string MachineCode, string Base64Jpeg);
+
+public record TransferSessionRequest(int TargetWorkstationId);
+
+public record MachineGroupSummaryDto(
+    int Id,
+    string GroupName,
+    decimal HourlyRate,
+    int WorkstationCount,
+    string? Specs
+);
+
+public record UpsertMachineGroupRequest(string GroupName, decimal HourlyRate, string? Specs);
+
+public record PrepaidCardDto(
+    int Id,
+    string SerialCode,
+    string PinCode,
+    decimal Amount,
+    string Status,
+    string? UsedByUsername,
+    DateTime CreatedAt,
+    DateTime? UsedAt
+);
+
+public record CreatePrepaidCardsRequest(decimal Amount, int Quantity);
+
+public record RedeemPrepaidCardRequest(string PinCode, string? Username);
+
+public record SystemLogEntryDto(
+    DateTime Timestamp,
+    string Source,
+    string Message,
+    string Level,
+    string Operator
+);
+
+public record ClientSecurityViolationRequest(
+    string MachineCode,
+    int? SessionId,
+    string DetectedTool,
+    string Reason
+);
+
+public record ClientSecurityViolationResponse(
+    bool AccountDeleted,
+    string? DeletedUsername,
+    string Message
+);

@@ -5,6 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 using VT3CyberZone.Server.Data;
 using VT3CyberZone.Server.Hubs;
 using VT3CyberZone.Server.Models;
+using VT3CyberZone.Server.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,6 +33,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
         .UseSnakeCaseNamingConvention());
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
+builder.Services.AddHostedService<LanDiscoveryResponderService>();
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -107,10 +109,11 @@ app.UseAuthorization();
 
 app.MapGet("/health", async (AppDbContext db) =>
     await db.Database.CanConnectAsync()
-        ? Results.Ok(new { status = "ok" })
+        ? Results.Ok(new { status = "ok", hostName = Environment.MachineName })
         : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 app.MapGet("/admin", () => Results.Redirect("/admin.html"));
 app.MapGet("/shop", () => Results.Redirect("/shop.html"));
+app.MapGet("/client", () => Results.Redirect("/client.html"));
 
 app.MapControllers();
 app.MapHub<CyberHub>("/hubs/cyber").RequireAuthorization();

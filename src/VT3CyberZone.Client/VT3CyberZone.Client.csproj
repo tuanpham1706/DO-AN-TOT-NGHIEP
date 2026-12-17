@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>VT3CyberZone.Client</AssemblyName>
+    <RootNamespace>VT3CyberZone.Client</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="ServerAddress.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\VT3CyberZone.Shared\LanDiscoveryProtocol.cs" Link="Lan\LanDiscoveryProtocol.cs" />
+    <Compile Include="..\VT3CyberZone.Shared\LanServerManager.cs" Link="Lan\LanServerManager.cs" />
+    <Compile Include="..\VT3CyberZone.Shared\HostSetupDialog.cs" Link="Lan\HostSetupDialog.cs" />
+  </ItemGroup>
+
+</Project>
